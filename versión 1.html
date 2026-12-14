@@ -1,0 +1,2177 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>El Laberinto de Creta: La Sombra del Minotauro (360º)</title>
+    <!-- Tipografías clásicas griegas y de lectura clara -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Lora:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+    <!-- Three.js desde CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        :root {
+            --gold: #d4af37;
+            --gold-light: #f3e5ab;
+            --bronze: #8c6239;
+            --blood: #9e1b1b;
+            --blood-bright: #e62e2e;
+            --stone-dark: #141210;
+            --parchment: #f4ebd9;
+            --parchment-dark: #231d16;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: var(--stone-dark);
+            font-family: 'Lora', Georgia, serif;
+            color: var(--parchment);
+        }
+
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Viñeta de peligro cuando el Minotauro está cerca */
+        #danger-vignette {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 5;
+            background: radial-gradient(circle, rgba(0,0,0,0) 45%, rgba(160, 15, 15, 0.75) 100%);
+            opacity: 0;
+            transition: opacity 0.25s ease;
+        }
+
+        /* HUD Superior */
+        #hud {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            padding: 14px 18px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            z-index: 10;
+            pointer-events: none;
+        }
+
+        .hud-panel {
+            background: rgba(20, 17, 14, 0.82);
+            border: 1px solid rgba(212, 175, 55, 0.45);
+            border-radius: 12px;
+            padding: 10px 16px;
+            backdrop-filter: blur(6px);
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.65);
+            pointer-events: auto;
+        }
+
+        .hud-title {
+            font-family: 'Cinzel', serif;
+            font-size: 0.85rem;
+            letter-spacing: 1.5px;
+            color: var(--gold);
+            text-transform: uppercase;
+            margin-bottom: 4px;
+        }
+
+        .hud-stats {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            font-size: 0.95rem;
+        }
+
+        .stat-badge {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .hud-controls-top {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            justify-content: flex-end;
+        }
+
+        .icon-btn {
+            background: rgba(28, 23, 18, 0.9);
+            border: 1px solid var(--gold);
+            color: var(--gold-light);
+            border-radius: 10px;
+            padding: 8px 12px;
+            font-family: 'Cinzel', serif;
+            font-size: 0.8rem;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            transition: all 0.2s ease;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.5);
+        }
+
+        .icon-btn:hover, .icon-btn:active {
+            background: var(--gold);
+            color: #14110e;
+        }
+
+        .icon-btn.active-gyro {
+            background: rgba(212, 175, 55, 0.25);
+            border-color: #6ee7b7;
+            color: #a7f3d0;
+        }
+
+        /* Retícula central 360º */
+        #crosshair-wrapper {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 8;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+        }
+
+        #crosshair {
+            width: 18px;
+            height: 18px;
+            border: 2px solid rgba(244, 235, 217, 0.65);
+            border-radius: 50%;
+            transition: all 0.2s ease;
+            position: relative;
+        }
+
+        #crosshair::after {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 4px;
+            height: 4px;
+            background: var(--gold);
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+        }
+
+        #crosshair.target-locked {
+            width: 34px;
+            height: 34px;
+            border-color: var(--gold);
+            background: rgba(212, 175, 55, 0.18);
+            box-shadow: 0 0 15px rgba(212, 175, 55, 0.7);
+        }
+
+        #interact-prompt {
+            background: rgba(20, 16, 12, 0.9);
+            border: 1px solid var(--gold);
+            color: var(--gold-light);
+            font-family: 'Cinzel', serif;
+            font-size: 0.85rem;
+            padding: 6px 14px;
+            border-radius: 20px;
+            white-space: nowrap;
+            opacity: 0;
+            transform: translateY(5px);
+            transition: all 0.2s ease;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.7);
+        }
+
+        #interact-prompt.visible {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        /* Aviso de proximidad del Minotauro */
+        #minotaur-alert {
+            position: fixed;
+            top: 84px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(120, 15, 15, 0.88);
+            border: 1px solid #ff6b6b;
+            color: #ffe3e3;
+            font-family: 'Cinzel', serif;
+            font-weight: 700;
+            font-size: 0.85rem;
+            letter-spacing: 1.5px;
+            padding: 6px 18px;
+            border-radius: 20px;
+            z-index: 9;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+            text-transform: uppercase;
+            box-shadow: 0 0 20px rgba(220, 38, 38, 0.6);
+        }
+
+        #minotaur-alert.visible {
+            opacity: 1;
+            animation: pulseAlert 1s infinite alternate;
+        }
+
+        @keyframes pulseAlert {
+            from { transform: translateX(-50%) scale(0.98); }
+            to { transform: translateX(-50%) scale(1.04); }
+        }
+
+        /* Controles Táctiles (Móvil / Tablet) */
+        #touch-controls {
+            position: fixed;
+            bottom: 22px;
+            left: 0;
+            width: 100%;
+            padding: 0 24px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            z-index: 12;
+            pointer-events: none;
+        }
+
+        #joystick-zone {
+            width: 120px;
+            height: 120px;
+            border-radius: 50%;
+            background: rgba(25, 21, 17, 0.55);
+            border: 2px solid rgba(212, 175, 55, 0.45);
+            position: relative;
+            pointer-events: auto;
+            backdrop-filter: blur(4px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        #joystick-stick {
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 35% 35%, var(--gold-light), var(--bronze));
+            border: 2px solid #fff3c4;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.7);
+            position: absolute;
+            transform: translate(0px, 0px);
+            transition: transform 0.05s linear;
+        }
+
+        #mobile-action-btn {
+            width: 76px;
+            height: 76px;
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(212, 175, 55, 0.85), rgba(140, 98, 57, 0.9));
+            border: 2px solid var(--gold-light);
+            color: #18130e;
+            font-family: 'Cinzel', serif;
+            font-weight: 900;
+            font-size: 0.75rem;
+            letter-spacing: 0.5px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            pointer-events: auto;
+            box-shadow: 0 4px 18px rgba(0, 0, 0, 0.75);
+            cursor: pointer;
+            opacity: 0.75;
+            transition: transform 0.15s ease, opacity 0.2s ease;
+        }
+
+        #mobile-action-btn.highlighted {
+            opacity: 1;
+            transform: scale(1.1);
+            box-shadow: 0 0 22px rgba(212, 175, 55, 0.95);
+        }
+
+        #mobile-action-btn:active {
+            transform: scale(0.95);
+        }
+
+        /* Pantallas Superpuestas (Inicio, Cartel Informativo, Game Over, Victoria) */
+        .overlay-screen {
+            position: fixed;
+            inset: 0;
+            background: rgba(10, 8, 7, 0.88);
+            backdrop-filter: blur(8px);
+            z-index: 30;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            transition: opacity 0.35s ease;
+        }
+
+        .overlay-screen.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .greek-card {
+            max-width: 620px;
+            width: 100%;
+            max-height: 90vh;
+            overflow-y: auto;
+            background: linear-gradient(160deg, #1f1a15 0%, #120f0c 100%);
+            border: 2px solid var(--gold);
+            border-radius: 16px;
+            padding: 28px 26px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.9), inset 0 0 30px rgba(212, 175, 55, 0.12);
+            text-align: center;
+            position: relative;
+        }
+
+        /* Borde decorativo estilo meandro griego */
+        .greek-border-top {
+            height: 8px;
+            width: 100%;
+            margin-bottom: 18px;
+            background-image: repeating-linear-gradient(
+                90deg,
+                var(--gold) 0px,
+                var(--gold) 12px,
+                transparent 12px,
+                transparent 16px,
+                var(--bronze) 16px,
+                var(--bronze) 24px,
+                transparent 24px,
+                transparent 28px
+            );
+            opacity: 0.75;
+            border-radius: 4px;
+        }
+
+        .card-subtitle {
+            font-family: 'Cinzel', serif;
+            color: var(--gold);
+            font-size: 0.85rem;
+            letter-spacing: 3px;
+            text-transform: uppercase;
+            margin-bottom: 6px;
+        }
+
+        .card-title {
+            font-family: 'Cinzel', serif;
+            font-size: clamp(1.6rem, 4vw, 2.3rem);
+            font-weight: 900;
+            color: var(--parchment);
+            line-height: 1.2;
+            margin-bottom: 16px;
+            text-shadow: 0 2px 12px rgba(0,0,0,0.8);
+        }
+
+        .card-title.blood-text {
+            color: #ff4d4d;
+            text-shadow: 0 0 25px rgba(220, 38, 38, 0.8);
+        }
+
+        .card-title.victory-text {
+            color: var(--gold-light);
+            text-shadow: 0 0 25px rgba(212, 175, 55, 0.8);
+        }
+
+        .card-body {
+            font-size: 1rem;
+            line-height: 1.65;
+            color: #e6dcc8;
+            margin-bottom: 20px;
+            text-align: left;
+        }
+
+        .controls-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            margin-bottom: 22px;
+            text-align: left;
+        }
+
+        @media (max-width: 540px) {
+            .controls-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .control-box {
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(212, 175, 55, 0.3);
+            border-radius: 10px;
+            padding: 12px;
+        }
+
+        .control-box h4 {
+            font-family: 'Cinzel', serif;
+            color: var(--gold);
+            font-size: 0.9rem;
+            margin-bottom: 6px;
+        }
+
+        .control-box p {
+            font-size: 0.85rem;
+            color: #cfc3ae;
+            line-height: 1.4;
+        }
+
+        .primary-btn {
+            background: linear-gradient(135deg, var(--gold) 0%, #aa7c11 100%);
+            color: #14100b;
+            border: none;
+            border-radius: 12px;
+            padding: 14px 28px;
+            font-family: 'Cinzel', serif;
+            font-weight: 900;
+            font-size: 1.05rem;
+            letter-spacing: 1px;
+            cursor: pointer;
+            box-shadow: 0 6px 20px rgba(212, 175, 55, 0.35);
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            width: 100%;
+            max-width: 340px;
+        }
+
+        .primary-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(212, 175, 55, 0.55);
+        }
+
+        .primary-btn:active {
+            transform: translateY(0);
+        }
+
+        .primary-btn.danger-btn {
+            background: linear-gradient(135deg, #c92a2a 0%, #7f1d1d 100%);
+            color: #fff5f5;
+            box-shadow: 0 6px 20px rgba(201, 42, 42, 0.45);
+        }
+
+        /* Modal de Cartel Informativo */
+        #lore-modal .greek-card {
+            border-color: var(--gold-light);
+            background: linear-gradient(180deg, #261f18 0%, #17130e 100%);
+        }
+
+        .lore-tag {
+            display: inline-block;
+            background: rgba(212, 175, 55, 0.18);
+            border: 1px solid var(--gold);
+            color: var(--gold-light);
+            font-family: 'Cinzel', serif;
+            font-size: 0.75rem;
+            padding: 4px 12px;
+            border-radius: 20px;
+            margin-bottom: 10px;
+        }
+
+        .lore-quote {
+            font-style: italic;
+            color: var(--gold-light);
+            border-left: 3px solid var(--gold);
+            padding-left: 12px;
+            margin: 14px 0;
+            font-size: 0.95rem;
+        }
+
+        /* Pequeño aviso de giro de ratón en PC */
+        #desktop-hint {
+            position: fixed;
+            bottom: 16px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(20, 17, 14, 0.78);
+            border: 1px solid rgba(212, 175, 55, 0.35);
+            color: #d6cbb8;
+            font-size: 0.8rem;
+            padding: 6px 14px;
+            border-radius: 20px;
+            z-index: 9;
+            pointer-events: none;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Contenedor 3D WebGL -->
+    <div id="canvas-container"></div>
+
+    <!-- Viñeta de peligro -->
+    <div id="danger-vignette"></div>
+
+    <!-- Alerta de proximidad del Minotauro -->
+    <div id="minotaur-alert">⚠ ¡El Minotauro te ha percibido! ¡Huye! ⚠</div>
+
+    <!-- HUD Superior -->
+    <div id="hud">
+        <div class="hud-panel">
+            <div class="hud-title">Laberinto de Cnosos · 360º</div>
+            <div class="hud-stats">
+                <div class="stat-badge" title="Reliquias e inscripciones descubiertas">
+                    <span>🏺</span>
+                    <span>Reliquias: <strong id="relic-counter" style="color: var(--gold-light);">0 / 5</strong></span>
+                </div>
+                <div class="stat-badge" id="exit-status" style="color: #a89f91; font-size: 0.85rem;">
+                    <span>🚪</span>
+                    <span id="exit-status-text">Busca la salida</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="hud-controls-top">
+            <button id="gyro-btn" class="icon-btn" title="Activar o calibrar cámara 360º por giroscopio móvil">
+                <span>🧭</span> <span id="gyro-btn-text">Giroscopio 360º</span>
+            </button>
+            <button id="sound-btn" class="icon-btn" title="Activar o silenciar sonido ambiental y efectos">
+                <span id="sound-icon">🔊</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Retícula Central 360º -->
+    <div id="crosshair-wrapper">
+        <div id="crosshair"></div>
+        <div id="interact-prompt">Examinar reliquia [Clic / E]</div>
+    </div>
+
+    <!-- Ayuda rápida en PC -->
+    <div id="desktop-hint">
+        Flechas / WASD: Moverse · Ratón (clic o arrastrar): Girar 360º · Clic / E: Leer cartel
+    </div>
+
+    <!-- Controles Táctiles para Móvil / Tablet -->
+    <div id="touch-controls">
+        <div id="joystick-zone" aria-label="Control de movimiento">
+            <div id="joystick-stick"></div>
+        </div>
+        <button id="mobile-action-btn" aria-label="Interactuar con elemento">
+            <span style="font-size: 1.3rem;">👁️</span>
+            <span>LEER</span>
+        </button>
+    </div>
+
+    <!-- PANTALLA DE INICIO -->
+    <div id="start-screen" class="overlay-screen">
+        <div class="greek-card">
+            <div class="greek-border-top"></div>
+            <div class="card-subtitle">Mito de Creta · Experiencia Inmersiva 360º</div>
+            <h1 class="card-title">EL LABERINTO DEL MINOTAURO</h1>
+            <p class="card-body">
+                Has descendido a las profundidades del laberinto diseñado por Dédalo bajo el palacio de Cnosos. 
+                Entre muros milenarios, antorchas humeantes y los restos óseos de antiguos tributos atenienses, 
+                deberás explorar los pasillos, descubrir las reliquias del mito y hallar el portal de salida antes de que <strong>Asterión, el Minotauro</strong>, te dé alcance.
+            </p>
+
+            <div class="controls-grid">
+                <div class="control-box">
+                    <h4>🖥️ Ordenador (PC / Mac)</h4>
+                    <p><strong>Flechas del teclado</strong> (o WASD) para avanzar y desplazarte. <strong>Ratón</strong> (clic para bloquear cursor o arrastrar) para mirar en 360º. <strong>Clic / E</strong> para leer carteles.</p>
+                </div>
+                <div class="control-box">
+                    <h4>📱 Móvil / Tablet (360º)</h4>
+                    <p>Mueve tu dispositivo en el aire para girar la cámara en <strong>360º</strong> (o desliza el dedo). Usa el <strong>joystick izquierdo</strong> para caminar y el botón <strong>LEER</strong> para interactuar.</p>
+                </div>
+            </div>
+
+            <button id="start-btn" class="primary-btn">
+                <span>⚔️</span> ENTRAR AL LABERINTO
+            </button>
+        </div>
+    </div>
+
+    <!-- CARTEL INFORMATIVO (LORE MODAL) -->
+    <div id="lore-modal" class="overlay-screen hidden">
+        <div class="greek-card">
+            <div class="greek-border-top"></div>
+            <div id="lore-tag" class="lore-tag">RELIQUIA MITOLÓGICA</div>
+            <h2 id="lore-title" class="card-title" style="font-size: 1.65rem;">Título del Elemento</h2>
+            <div id="lore-quote" class="lore-quote">«Cita clásica...»</div>
+            <p id="lore-description" class="card-body">Descripción detallada...</p>
+            <button id="close-lore-btn" class="primary-btn">
+                CONTINUAR EXPLORANDO
+            </button>
+        </div>
+    </div>
+
+    <!-- PANTALLA DE GAME OVER -->
+    <div id="gameover-screen" class="overlay-screen hidden">
+        <div class="greek-card" style="border-color: #e03131;">
+            <div class="greek-border-top" style="background-image: repeating-linear-gradient(90deg, #c92a2a 0px, #c92a2a 12px, transparent 12px, transparent 18px);"></div>
+            <div class="card-subtitle" style="color: #ff8787;">Tu destino ha sido sellado en la oscuridad</div>
+            <h2 class="card-title blood-text">EL MINOTAURO TE HA ALCANZADO</h2>
+            <p class="card-body" style="text-align: center;">
+                El rugido de la bestia resonó entre las piedras de Cnosos antes de que pudieras escapar. 
+                Tus huesos pasarán a formar parte de la leyenda del laberinto... a menos que desafíes al destino una vez más.
+            </p>
+            <p id="gameover-stats" style="color: var(--gold-light); margin-bottom: 22px; font-family: 'Cinzel', serif; font-size: 0.95rem;">
+                Reliquias descubiertas: 0 de 5
+            </p>
+            <button id="restart-gameover-btn" class="primary-btn danger-btn">
+                <span>🔄</span> EMPEZAR DE NUEVO DESDE EL PRINCIPIO
+            </button>
+        </div>
+    </div>
+
+    <!-- PANTALLA DE VICTORIA -->
+    <div id="victory-screen" class="overlay-screen hidden">
+        <div class="greek-card" style="border-color: var(--gold-light);">
+            <div class="greek-border-top"></div>
+            <div class="card-subtitle">¡Has burlado a la bestia de Creta!</div>
+            <h2 class="card-title victory-text">HAS ESCAPADO DEL LABERINTO</h2>
+            <p class="card-body" style="text-align: center;">
+                Guiado por tu ingenio y el hilo invisible de Ariadna, has cruzado el umbral hacia la luz del mar Egeo, 
+                dejando atrás los bramidos del Minotauro en las entrañas de la tierra.
+            </p>
+            <p id="victory-stats" style="color: var(--gold-light); margin-bottom: 22px; font-family: 'Cinzel', serif; font-size: 0.95rem;">
+                Reliquias descubiertas: 5 de 5
+            </p>
+            <button id="restart-victory-btn" class="primary-btn">
+                <span>🏛️</span> VOLVER A EXPLORAR EL LABERINTO
+            </button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ============================================================================
+         * EL LABERINTO DE CRETA: EXPERIENCIA INTERACTIVA 360º (THREE.JS + WEB AUDIO)
+         * ============================================================================
+         * Incluye:
+         * - Generación procedural de texturas de piedra antigua, suelo empedrado y oro.
+         * - Mapa del laberinto con pasillos, cámaras, antorchas, esqueletos y salida.
+         * - 5 Puntos de interés interactivos con carteles históricos/mitológicos.
+         * - Minotauro 3D articulado con IA de patrulla, persecución y detección.
+         * - Audio procedural sintetizado (viento subterráneo, antorchas, pisadas, mugido, latidos).
+         * - Control dual: Ratón + Flechas/WASD en PC | Giroscopio 360º + Joystick táctil en Móvil.
+         */
+
+        // --- VARIABLES GLOBALES Y ESTADO DEL JUEGO ---
+        const CELL_SIZE = 6;       // Tamaño de cada celda del laberinto en unidades 3D
+        const WALL_HEIGHT = 5.2;   // Altura de los muros del laberinto
+        const PLAYER_HEIGHT = 1.75; // Altura de los ojos del jugador
+        const PLAYER_RADIUS = 0.75; // Radio de colisión del jugador
+
+        let scene, camera, renderer;
+        let clock = new THREE.Clock();
+        let gameState = 'START'; // 'START', 'PLAYING', 'LORE', 'GAMEOVER', 'VICTORY'
+
+        // Cámara y rotación 360º (Euler YXZ para evitar gimbal lock)
+        let cameraYaw = 0;
+        let cameraPitch = 0;
+
+        // Giroscopio móvil
+        let gyroEnabled = false;
+        let gyroAvailable = false;
+        let initialAlpha = null;
+        let deviceOrientationData = { alpha: 0, beta: 0, gamma: 0 };
+
+        // Controles de entrada
+        const keys = {
+            ArrowUp: false, ArrowDown: false, ArrowLeft: false, ArrowRight: false,
+            KeyW: false, KeyS: false, KeyA: false, KeyD: false
+        };
+        let joystickVector = { x: 0, y: 0 }; // x: lateral, y: adelante/atrás
+        let isDraggingMouse = false;
+        let prevPointerPos = { x: 0, y: 0 };
+
+        // Entidades del mundo
+        let wallBoxes = [];         // Cajas de colisión AABB para las paredes
+        let torches = [];           // Luces de antorchas para animación de parpadeo
+        let interactiveItems = [];  // Reliquias/carteles interactivos
+        let discoveredRelics = new Set();
+        let activeTargetItem = null; // Objeto al que apunta actualmente la retícula
+        let exitPortal = null;      // Portal de salida del laberinto
+
+        // El Minotauro
+        let minotaur = {
+            mesh: null,
+            leftLeg: null,
+            rightLeg: null,
+            leftArm: null,
+            rightArm: null,
+            head: null,
+            pos: new THREE.Vector3(),
+            dir: new THREE.Vector3(0, 0, 1),
+            speedPatrol: 2.35,
+            speedChase: 4.15,
+            state: 'PATROL', // 'PATROL' o 'CHASE'
+            waypoints: [],
+            currentWaypoint: 0,
+            walkCycle: 0,
+            lastRoarTime: 0,
+            lastStepTime: 0
+        };
+
+        // Audio Web API procedural
+        let audioCtx = null;
+        let isMuted = false;
+        let ambientGain = null;
+        let lastHeartbeatTime = 0;
+
+        // --- MAPA DEL LABERINTO (15x15) ---
+        // 1 = Muro de piedra antigua
+        // 0 = Pasillo libre
+        // 2 = Punto de inicio del jugador
+        // 3 = Punto de aparición del Minotauro
+        // 4 = Salida del Laberinto (Santuario de Escape)
+        const MAZE_MAP = [
+            [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+            [1, 2, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1],
+            [1, 1, 1, 0, 1, 0, 1, 1, 1, 0, 1, 0, 1, 0, 1],
+            [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1],
+            [1, 0, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 1],
+            [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1],
+            [1, 1, 1, 0, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1],
+            [1, 0, 0, 0, 0, 0, 1, 3, 0, 0, 1, 0, 0, 0, 1],
+            [1, 0, 1, 1, 1, 0, 1, 0, 1, 1, 1, 0, 1, 1, 1],
+            [1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+            [1, 0, 1, 0, 1, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1],
+            [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1],
+            [1, 1, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1, 1],
+            [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 4, 1],
+            [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+        ];
+
+        // --- DATOS MITOLÓGICOS PARA LOS CARTELES INTERACTIVOS ---
+        const LORE_POINTS = [
+            {
+                id: 'ariadne',
+                gridX: 3, gridZ: 1,
+                tag: 'RELIQUIA DE LA PRINCESA',
+                title: 'El Ovillo de Hilo de Ariadna',
+                quote: '«Toma este hilo dorado, extranjero; átalo al dintel de la puerta y no lo sueltes jamás si deseas volver a ver la luz del sol.»',
+                description: 'Ariadna, hija del rey Minos de Creta, se enamoró perdidamente del héroe ateniense Teseo al verlo llegar entre los jóvenes destinados al sacrificio. Siguiendo el consejo del arquitecto Dédalo, entregó a Teseo este ovillo encantado para que pudiera desandar el intrincado trazado del laberinto tras enfrentarse a la bestia.',
+                color: 0xffd700,
+                type: 'yarn'
+            },
+            {
+                id: 'daedalus',
+                gridX: 7, gridZ: 3,
+                tag: 'INSCRIPCIÓN DEL ARQUITECTO',
+                title: 'Estela de Dédalo',
+                quote: '«Ni siquiera yo, que tracé cada recodo con escuadra y compás, podría hallar la salida sin mirar hacia las estrellas.»',
+                description: 'Dédalo, el más brillante inventor y arquitecto de la Antigua Grecia, construyó este laberinto por orden del rey Minos para ocultar la vergüenza de Creta. Sus pasillos fueron diseñados sin esquinas reconocibles, engañando los sentidos y la memoria de todo aquel que osara cruzar su umbral.',
+                color: 0x60a5fa,
+                type: 'stele'
+            },
+            {
+                id: 'theseus_sword',
+                gridX: 11, gridZ: 5,
+                tag: 'ARMA DEL HÉROE',
+                title: 'La Espada de Egeo y Teseo',
+                quote: '«Bajo la roca pesada aguardaban las sandalias y la hoja de bronce que revelaban su linaje real.»',
+                description: 'Forjada en bronce templado y oculta bajo una inmensa piedra en Trecén por el rey Egeo, esta espada acompañó a Teseo hasta Creta. Aunque el Minotauro poseía una fuerza sobrehumana y cuernos capaces de atravesar escudos, el valor y la destreza del héroe lograron doblegar al monstruo en la cámara central.',
+                color: 0xf87171,
+                type: 'sword'
+            },
+            {
+                id: 'minos_tribute',
+                gridX: 3, gridZ: 9,
+                tag: 'CRÓNICA DE ATENAS',
+                title: 'El Tributo de los Siete Jóvenes',
+                quote: '«Cada nueve años, las velas negras partían del Pireo llevando catorce vidas jóvenes hacia las fauces de Cnosos.»',
+                description: 'Tras la muerte de su hijo Androgeo en Atenas, el poderoso rey Minos impuso un cruel castigo: cada nueve años, siete doncellas y siete mancebos atenienses debían ser enviados a Creta para ser encerrados en el laberinto, condenados a vagar sin rumbo hasta ser devorados por Asterión.',
+                color: 0xc084fc,
+                type: 'urn'
+            },
+            {
+                id: 'asterion_altar',
+                gridX: 7, gridZ: 11,
+                tag: 'EL SECRETO DE LA BESTIA',
+                title: 'Altar de Asterión, el Minotauro',
+                quote: '«Nacido de la maldición de Poseidón sobre Pasífae, ni hombre ni toro, condenado a la soledad eterna.»',
+                description: 'Su verdadero nombre era Asterión ("El Estrellado"). Hijo de la reina Pasífae y del Toro de Creta enviado por Poseidón, poseía cuerpo de hombre gigante y cabeza de toro. Rechazado por el mundo exterior y alimentado solo con carne humana, su ira retumba en cada piedra de este abismo.',
+                color: 0xfb923c,
+                type: 'altar'
+            }
+        ];
+
+        // ============================================================================
+        // 1. SÍNTESIS DE AUDIO PROCEDURAL (WEB AUDIO API)
+        // ============================================================================
+        function initAudio() {
+            if (!audioCtx) {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                audioCtx = new AudioContext();
+                startAmbientDrone();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        function startAmbientDrone() {
+            if (!audioCtx) return;
+            // Ruido filtrado profundo para simular el viento en las cavernas del laberinto
+            const bufferSize = audioCtx.sampleRate * 3;
+            const noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+            const output = noiseBuffer.getChannelData(0);
+            for (let i = 0; i < bufferSize; i++) {
+                output[i] = Math.random() * 2 - 1;
+            }
+
+            const whiteNoise = audioCtx.createBufferSource();
+            whiteNoise.buffer = noiseBuffer;
+            whiteNoise.loop = true;
+
+            const filter = audioCtx.createBiquadFilter();
+            filter.type = 'lowpass';
+            filter.frequency.value = 140;
+
+            ambientGain = audioCtx.createGain();
+            ambientGain.gain.value = isMuted ? 0 : 0.16;
+
+            whiteNoise.connect(filter);
+            filter.connect(ambientGain);
+            ambientGain.connect(audioCtx.destination);
+            whiteNoise.start(0);
+        }
+
+        function playMinotaurRoar() {
+            if (!audioCtx || isMuted) return;
+            const now = audioCtx.currentTime;
+            const osc = audioCtx.createOscillator();
+            const osc2 = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+
+            osc.type = 'sawtooth';
+            osc2.type = 'triangle';
+
+            // Frecuencia grave descendente tipo bramido de toro monstruoso
+            osc.frequency.setValueAtTime(115, now);
+            osc.frequency.exponentialRampToValueAtTime(52, now + 1.2);
+
+            osc2.frequency.setValueAtTime(58, now);
+            osc2.frequency.exponentialRampToValueAtTime(34, now + 1.2);
+
+            gain.gain.setValueAtTime(0.01, now);
+            gain.gain.linearRampToValueAtTime(0.32, now + 0.15);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 1.3);
+
+            osc.connect(gain);
+            osc2.connect(gain);
+            gain.connect(audioCtx.destination);
+
+            osc.start(now);
+            osc2.start(now);
+            osc.stop(now + 1.35);
+            osc2.stop(now + 1.35);
+        }
+
+        function playHeavyStep(distance) {
+            if (!audioCtx || isMuted || distance > 24) return;
+            const volume = Math.max(0.02, (1 - distance / 24) * 0.25);
+            const now = audioCtx.currentTime;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(75, now);
+            osc.frequency.exponentialRampToValueAtTime(28, now + 0.18);
+
+            gain.gain.setValueAtTime(volume, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(now);
+            osc.stop(now + 0.22);
+        }
+
+        function playHeartbeat(intensity) {
+            if (!audioCtx || isMuted) return;
+            const now = audioCtx.currentTime;
+            [0, 0.16].forEach((offset, idx) => {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(idx === 0 ? 62 : 50, now + offset);
+                osc.frequency.exponentialRampToValueAtTime(30, now + offset + 0.12);
+
+                gain.gain.setValueAtTime(intensity * (idx === 0 ? 0.28 : 0.18), now + offset);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.14);
+
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(now + offset);
+                osc.stop(now + offset + 0.15);
+            });
+        }
+
+        function playRelicChime() {
+            if (!audioCtx || isMuted) return;
+            const now = audioCtx.currentTime;
+            const notes = [440, 554.37, 659.25, 880]; // Acorde místico en La mayor
+            notes.forEach((freq, i) => {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(freq, now + i * 0.08);
+                gain.gain.setValueAtTime(0.12, now + i * 0.08);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.08 + 0.7);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(now + i * 0.08);
+                osc.stop(now + i * 0.08 + 0.75);
+            });
+        }
+
+        // ============================================================================
+        // 2. TEXTURAS PROCEDURALES EN CANVAS (SIN CORS)
+        // ============================================================================
+        function createStoneWallTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512;
+            canvas.height = 512;
+            const ctx = canvas.getContext('2d');
+
+            // Base de piedra caliza antigua
+            ctx.fillStyle = '#4a433b';
+            ctx.fillRect(0, 0, 512, 512);
+
+            // Ruido mineral y desgaste
+            for (let i = 0; i < 9000; i++) {
+                const x = Math.random() * 512;
+                const y = Math.random() * 512;
+                const shade = Math.random() > 0.5 ? 'rgba(255,245,230,0.06)' : 'rgba(15,12,10,0.14)';
+                ctx.fillStyle = shade;
+                ctx.fillRect(x, y, 3, 3);
+            }
+
+            // Sillares ciclópeos (bloques de piedra)
+            const rows = 6;
+            const rowH = 512 / rows;
+            ctx.strokeStyle = '#1f1b17';
+            ctx.lineWidth = 4;
+
+            for (let r = 0; r < rows; r++) {
+                const y = r * rowH;
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(512, y);
+                ctx.stroke();
+
+                const cols = 3;
+                const colW = 512 / cols;
+                const offset = (r % 2 === 0) ? 0 : colW / 2;
+
+                for (let c = -1; c <= cols; c++) {
+                    const x = c * colW + offset;
+                    ctx.beginPath();
+                    ctx.moveTo(x, y);
+                    ctx.lineTo(x, y + rowH);
+                    ctx.stroke();
+
+                    // Variación sutil de tono por bloque
+                    ctx.fillStyle = (r + c) % 2 === 0 ? 'rgba(212, 175, 55, 0.03)' : 'rgba(0, 0, 0, 0.08)';
+                    ctx.fillRect(x + 2, y + 2, colW - 4, rowH - 4);
+                }
+            }
+
+            // Cenefa griega decorativa superior
+            ctx.fillStyle = 'rgba(212, 175, 55, 0.22)';
+            ctx.fillRect(0, 14, 512, 6);
+            ctx.fillRect(0, 42, 512, 6);
+
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            return tex;
+        }
+
+        function createFloorTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512;
+            canvas.height = 512;
+            const ctx = canvas.getContext('2d');
+
+            ctx.fillStyle = '#26221e';
+            ctx.fillRect(0, 0, 512, 512);
+
+            // Losas irregulares antiguas y musgo oscuro
+            const grid = 8;
+            const step = 512 / grid;
+            for (let gx = 0; gx < grid; gx++) {
+                for (let gy = 0; gy < grid; gy++) {
+                    const shade = 34 + Math.floor(Math.random() * 18);
+                    ctx.fillStyle = `rgb(${shade + 4}, ${shade}, ${shade - 4})`;
+                    ctx.fillRect(gx * step + 2, gy * step + 2, step - 4, step - 4);
+                }
+            }
+
+            // Polvo y tierra
+            for (let i = 0; i < 6000; i++) {
+                ctx.fillStyle = Math.random() > 0.5 ? 'rgba(130, 110, 85, 0.07)' : 'rgba(10, 8, 6, 0.16)';
+                ctx.fillRect(Math.random() * 512, Math.random() * 512, 2, 2);
+            }
+
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(22, 22);
+            return tex;
+        }
+
+        // ============================================================================
+        // 3. CONSTRUCCIÓN DE MODELOS 3D (ESQUELETOS, ANTORCHAS, RELIQUIAS, MINOTAURO)
+        // ============================================================================
+
+        // Crea un esqueleto humano/huesos antiguos en el suelo
+        function createSkeletonProp(x, z, rotationY) {
+            const group = new THREE.Group();
+            const boneMat = new THREE.MeshStandardMaterial({
+                color: 0xd8ceb8,
+                roughness: 0.75,
+                metalness: 0.05
+            });
+
+            // Cráneo
+            const skull = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 12), boneMat);
+            skull.scale.set(0.9, 1.05, 1.1);
+            skull.position.set(0, 0.15, 0.65);
+            skull.rotation.set(0.3, 0.4, -0.2);
+            group.add(skull);
+
+            // Cuencas oculares oscuras
+            const eyeMat = new THREE.MeshBasicMaterial({ color: 0x110e0c });
+            const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), eyeMat);
+            eyeL.position.set(-0.06, 0.17, 0.8);
+            const eyeR = eyeL.clone();
+            eyeR.position.set(0.06, 0.17, 0.8);
+            group.add(eyeL, eyeR);
+
+            // Caja torácica (costillas arqueadas)
+            for (let i = 0; i < 4; i++) {
+                const rib = new THREE.Mesh(new THREE.TorusGeometry(0.22 - i * 0.015, 0.025, 6, 12, Math.PI), boneMat);
+                rib.rotation.x = Math.PI / 2;
+                rib.position.set(0, 0.08, 0.35 - i * 0.11);
+                group.add(rib);
+            }
+
+            // Columna vertebral
+            const spine = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 0.75, 8), boneMat);
+            spine.rotation.x = Math.PI / 2;
+            spine.position.set(0, 0.05, 0.25);
+            group.add(spine);
+
+            // Fémures y huesos largos esparcidos
+            const boneOffsets = [
+                { px: -0.25, pz: -0.25, ry: 0.4, len: 0.55 },
+                { px: 0.22, pz: -0.3, ry: -0.3, len: 0.55 },
+                { px: -0.38, pz: 0.35, ry: 1.1, len: 0.45 },
+                { px: 0.42, pz: 0.25, ry: -0.9, len: 0.45 }
+            ];
+
+            boneOffsets.forEach(b => {
+                const femur = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, b.len, 6), boneMat);
+                femur.rotation.z = Math.PI / 2;
+                femur.rotation.y = b.ry;
+                femur.position.set(b.px, 0.03, b.pz);
+                group.add(femur);
+            });
+
+            group.position.set(x, 0, z);
+            group.rotation.y = rotationY;
+            scene.add(group);
+        }
+
+        // Crea una antorcha de pared con llama brillante y luz puntual
+        function createWallTorch(x, y, z, normalX, normalZ) {
+            const torchGroup = new THREE.Group();
+
+            // Mango de madera y hierro
+            const stick = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.05, 0.03, 0.75, 8),
+                new THREE.MeshStandardMaterial({ color: 0x3b2618, roughness: 0.9 })
+            );
+            stick.rotation.z = normalX !== 0 ? -normalX * 0.35 : 0;
+            stick.rotation.x = normalZ !== 0 ? normalZ * 0.35 : 0;
+            torchGroup.add(stick);
+
+            // Llama brillante
+            const flameMat = new THREE.MeshBasicMaterial({ color: 0xffaa22 });
+            const flame = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.35, 8), flameMat);
+            flame.position.set(normalX * 0.14, 0.45, normalZ * 0.14);
+            torchGroup.add(flame);
+
+            torchGroup.position.set(x + normalX * 0.22, y, z + normalZ * 0.22);
+            scene.add(torchGroup);
+
+            // Luz dinámica (limitada a un número óptimo para fluidez en móviles)
+            const light = new THREE.PointLight(0xff7b1c, 1.35, 13, 1.6);
+            light.position.set(x + normalX * 0.45, y + 0.5, z + normalZ * 0.45);
+            scene.add(light);
+
+            torches.push({
+                light,
+                flame,
+                baseIntensity: 1.35,
+                phase: Math.random() * Math.PI * 2
+            });
+        }
+
+        // Crea los puntos de interés interactivos (reliquias y carteles)
+        function createLoreRelic(loreData) {
+            const worldX = (loreData.gridX - MAZE_MAP[0].length / 2 + 0.5) * CELL_SIZE;
+            const worldZ = (loreData.gridZ - MAZE_MAP.length / 2 + 0.5) * CELL_SIZE;
+
+            const group = new THREE.Group();
+
+            // Pedestal de mármol griego
+            const pedestalMat = new THREE.MeshStandardMaterial({
+                color: 0x7c7468,
+                roughness: 0.6,
+                metalness: 0.1
+            });
+            const base = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.25, 1.1), pedestalMat);
+            base.position.y = 0.125;
+            const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.4, 1.0, 12), pedestalMat);
+            pillar.position.y = 0.75;
+            const topCap = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.18, 0.95), pedestalMat);
+            topCap.position.y = 1.32;
+            group.add(base, pillar, topCap);
+
+            // Objeto mitológico flotante encima del pedestal
+            const relicMat = new THREE.MeshStandardMaterial({
+                color: loreData.color,
+                emissive: loreData.color,
+                emissiveIntensity: 0.45,
+                roughness: 0.25,
+                metalness: 0.8
+            });
+
+            let relicMesh;
+            if (loreData.type === 'yarn') {
+                relicMesh = new THREE.Mesh(new THREE.TorusKnotGeometry(0.24, 0.08, 64, 12), relicMat);
+            } else if (loreData.type === 'sword') {
+                relicMesh = new THREE.Group();
+                const blade = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.85, 0.02), relicMat);
+                const guard = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.06, 0.06), relicMat);
+                guard.position.y = -0.25;
+                relicMesh.add(blade, guard);
+            } else if (loreData.type === 'stele') {
+                relicMesh = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.65, 0.1), relicMat);
+            } else {
+                relicMesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 1), relicMat);
+            }
+            relicMesh.position.y = 1.85;
+            group.add(relicMesh);
+
+            // Halo luminoso sutil
+            const glowLight = new THREE.PointLight(loreData.color, 1.1, 6);
+            glowLight.position.set(worldX, 2.1, worldZ);
+            scene.add(glowLight);
+
+            // Hitbox invisible amplia para facilitar raycasting en móviles y PC
+            const hitbox = new THREE.Mesh(
+                new THREE.BoxGeometry(1.5, 2.4, 1.5),
+                new THREE.MeshBasicMaterial({ visible: false })
+            );
+            hitbox.position.y = 1.2;
+            hitbox.userData = { loreData };
+            group.add(hitbox);
+
+            group.position.set(worldX, 0, worldZ);
+            scene.add(group);
+
+            interactiveItems.push({
+                group,
+                relicMesh,
+                hitbox,
+                loreData,
+                worldPos: new THREE.Vector3(worldX, 1.5, worldZ)
+            });
+        }
+
+        // Construye el Minotauro 3D articulado
+        function createMinotaur() {
+            const group = new THREE.Group();
+
+            const furMat = new THREE.MeshStandardMaterial({
+                color: 0x3b2316,
+                roughness: 0.85
+            });
+            const skinMat = new THREE.MeshStandardMaterial({
+                color: 0x543222,
+                roughness: 0.7
+            });
+            const hornMat = new THREE.MeshStandardMaterial({
+                color: 0xe6dcc8,
+                roughness: 0.35,
+                metalness: 0.1
+            });
+            const bronzeMat = new THREE.MeshStandardMaterial({
+                color: 0x9c7236,
+                roughness: 0.35,
+                metalness: 0.85
+            });
+
+            // Torso musculoso imponente
+            const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.48, 1.5, 12), skinMat);
+            torso.position.y = 2.05;
+            torso.scale.set(1.2, 1, 0.85);
+            group.add(torso);
+
+            // Faldellín de guerra antiguo
+            const kilt = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.62, 0.55, 12), bronzeMat);
+            kilt.position.y = 1.15;
+            group.add(kilt);
+
+            // Cabeza de Toro
+            const headGroup = new THREE.Group();
+            headGroup.position.set(0, 3.05, 0.15);
+
+            const cranium = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.68, 0.75), furMat);
+            headGroup.add(cranium);
+
+            // Hocico
+            const snout = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.38, 0.45), skinMat);
+            snout.position.set(0, -0.12, 0.45);
+            headGroup.add(snout);
+
+            // Aro nasal de bronce
+            const noseRing = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.025, 8, 16), bronzeMat);
+            noseRing.position.set(0, -0.22, 0.68);
+            headGroup.add(noseRing);
+
+            // Ojos rojos brillantes en la oscuridad
+            const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff1e1e });
+            const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 8), eyeMat);
+            eyeL.position.set(-0.22, 0.08, 0.38);
+            const eyeR = eyeL.clone();
+            eyeR.position.set(0.22, 0.08, 0.38);
+            headGroup.add(eyeL, eyeR);
+
+            // Grandes cuernos curvos
+            const hornL = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.85, 10), hornMat);
+            hornL.position.set(-0.55, 0.35, 0.15);
+            hornL.rotation.z = 0.85;
+            hornL.rotation.x = 0.35;
+
+            const hornR = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.85, 10), hornMat);
+            hornR.position.set(0.55, 0.35, 0.15);
+            hornR.rotation.z = -0.85;
+            hornR.rotation.x = 0.35;
+            headGroup.add(hornL, hornR);
+
+            group.add(headGroup);
+
+            // Piernas articuladas
+            const leftLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.18, 1.15, 8), furMat);
+            leftLeg.position.set(-0.34, 0.58, 0);
+            const rightLeg = leftLeg.clone();
+            rightLeg.position.set(0.34, 0.58, 0);
+            group.add(leftLeg, rightLeg);
+
+            // Brazos musculosos + Hacha Labrys (doble filo minoica)
+            const leftArm = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.16, 1.25, 8), skinMat);
+            leftArm.position.set(-0.88, 2.05, 0.1);
+            leftArm.rotation.x = -0.3;
+
+            const rightArmGroup = new THREE.Group();
+            rightArmGroup.position.set(0.88, 2.45, 0);
+            const rightArm = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.16, 1.25, 8), skinMat);
+            rightArm.position.set(0, -0.45, 0.15);
+            rightArm.rotation.x = -0.5;
+            rightArmGroup.add(rightArm);
+
+            // Hacha Labrys
+            const axeShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.2, 8), furMat);
+            axeShaft.position.set(0, -0.85, 0.55);
+            axeShaft.rotation.x = Math.PI / 3;
+            const axeBlade = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.45, 0.06), bronzeMat);
+            axeBlade.position.set(0, -1.25, 1.25);
+            axeBlade.rotation.x = Math.PI / 3;
+            rightArmGroup.add(axeShaft, axeBlade);
+
+            group.add(leftArm, rightArmGroup);
+
+            // Luz rojiza ominosa que acompaña al Minotauro
+            const auraLight = new THREE.PointLight(0xdc2626, 1.6, 11);
+            auraLight.position.set(0, 2.6, 0.5);
+            group.add(auraLight);
+
+            scene.add(group);
+
+            minotaur.mesh = group;
+            minotaur.leftLeg = leftLeg;
+            minotaur.rightLeg = rightLeg;
+            minotaur.leftArm = leftArm;
+            minotaur.rightArm = rightArmGroup;
+            minotaur.head = headGroup;
+        }
+
+        // ============================================================================
+        // 4. CONSTRUCCIÓN DEL LABERINTO 3D
+        // ============================================================================
+        function buildLabyrinth() {
+            const wallTex = createStoneWallTexture();
+            const floorTex = createFloorTexture();
+
+            const wallMat = new THREE.MeshStandardMaterial({
+                map: wallTex,
+                roughness: 0.85,
+                metalness: 0.08
+            });
+
+            const floorMat = new THREE.MeshStandardMaterial({
+                map: floorTex,
+                roughness: 0.9,
+                metalness: 0.05
+            });
+
+            const rows = MAZE_MAP.length;
+            const cols = MAZE_MAP[0].length;
+            const worldWidth = cols * CELL_SIZE;
+            const worldDepth = rows * CELL_SIZE;
+
+            // Suelo empedrado
+            const floor = new THREE.Mesh(new THREE.PlaneGeometry(worldWidth, worldDepth), floorMat);
+            floor.rotation.x = -Math.PI / 2;
+            scene.add(floor);
+
+            // Techo oscuro abovedado / cielo nocturno cerrado con niebla
+            const ceiling = new THREE.Mesh(
+                new THREE.PlaneGeometry(worldWidth, worldDepth),
+                new THREE.MeshBasicMaterial({ color: 0x090807 })
+            );
+            ceiling.rotation.x = Math.PI / 2;
+            ceiling.position.y = WALL_HEIGHT;
+            scene.add(ceiling);
+
+            const wallGeo = new THREE.BoxGeometry(CELL_SIZE, WALL_HEIGHT, CELL_SIZE);
+            let torchCount = 0;
+
+            for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                    const cell = MAZE_MAP[r][c];
+                    const worldX = (c - cols / 2 + 0.5) * CELL_SIZE;
+                    const worldZ = (r - rows / 2 + 0.5) * CELL_SIZE;
+
+                    if (cell === 1) {
+                        const wall = new THREE.Mesh(wallGeo, wallMat);
+                        wall.position.set(worldX, WALL_HEIGHT / 2, worldZ);
+                        scene.add(wall);
+
+                        // Registrar caja de colisión AABB
+                        wallBoxes.push({
+                            minX: worldX - CELL_SIZE / 2,
+                            maxX: worldX + CELL_SIZE / 2,
+                            minZ: worldZ - CELL_SIZE / 2,
+                            maxZ: worldZ + CELL_SIZE / 2
+                        });
+
+                        // Colocar antorchas en algunas paredes adyacentes a pasillos
+                        if ((r + c) % 4 === 0 && torchCount < 18) {
+                            if (r + 1 < rows && MAZE_MAP[r + 1][c] === 0) {
+                                createWallTorch(worldX, 2.7, worldZ + CELL_SIZE / 2, 0, 1);
+                                torchCount++;
+                            } else if (c + 1 < cols && MAZE_MAP[r][c + 1] === 0) {
+                                createWallTorch(worldX + CELL_SIZE / 2, 2.7, worldZ, 1, 0);
+                                torchCount++;
+                            }
+                        }
+                    } else {
+                        // Pasillo navegable: añadir puntos de patrulla para el Minotauro
+                        if (cell === 0 && (r % 2 === 1 && c % 2 === 1)) {
+                            minotaur.waypoints.push(new THREE.Vector3(worldX, 0, worldZ));
+                        }
+
+                        // Esparcir esqueletos y huesos por el suelo del laberinto
+                        if (cell === 0 && ((r * 7 + c * 13) % 9 === 0)) {
+                            createSkeletonProp(
+                                worldX + (Math.random() - 0.5) * 2.2,
+                                worldZ + (Math.random() - 0.5) * 2.2,
+                                Math.random() * Math.PI * 2
+                            );
+                        }
+
+                        // Salida del laberinto (Portal dorado de escape)
+                        if (cell === 4) {
+                            createExitPortal(worldX, worldZ);
+                        }
+                    }
+                }
+            }
+
+            // Crear los 5 elementos interactivos con carteles de información
+            LORE_POINTS.forEach(item => createLoreRelic(item));
+
+            // Crear el Minotauro
+            createMinotaur();
+
+            // Posicionar entidades en sus puntos iniciales
+            resetEntitiesPositions();
+        }
+
+        function createExitPortal(x, z) {
+            const portalGroup = new THREE.Group();
+
+            // Arco de piedra dorada
+            const archMat = new THREE.MeshStandardMaterial({
+                color: 0xd4af37,
+                emissive: 0x8a6d1b,
+                emissiveIntensity: 0.4,
+                metalness: 0.8,
+                roughness: 0.3
+            });
+
+            const pillarL = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.35, 3.8, 12), archMat);
+            pillarL.position.set(-1.3, 1.9, 0);
+            const pillarR = pillarL.clone();
+            pillarR.position.set(1.3, 1.9, 0);
+            const lintel = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.45, 0.8), archMat);
+            lintel.position.set(0, 3.9, 0);
+
+            // Cortina de luz celestial (salida hacia el exterior)
+            const portalField = new THREE.Mesh(
+                new THREE.PlaneGeometry(2.3, 3.6),
+                new THREE.MeshBasicMaterial({
+                    color: 0xfff3bf,
+                    transparent: true,
+                    opacity: 0.75,
+                    side: THREE.DoubleSide
+                })
+            );
+            portalField.position.set(0, 1.85, 0);
+
+            portalGroup.add(pillarL, pillarR, lintel, portalField);
+            portalGroup.position.set(x, 0, z);
+            scene.add(portalGroup);
+
+            const exitLight = new THREE.PointLight(0xffe066, 2.2, 14);
+            exitLight.position.set(x, 2.5, z);
+            scene.add(exitLight);
+
+            exitPortal = {
+                group: portalGroup,
+                pos: new THREE.Vector3(x, 0, z)
+            };
+        }
+
+        function resetEntitiesPositions() {
+            const rows = MAZE_MAP.length;
+            const cols = MAZE_MAP[0].length;
+
+            for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                    const worldX = (c - cols / 2 + 0.5) * CELL_SIZE;
+                    const worldZ = (r - rows / 2 + 0.5) * CELL_SIZE;
+
+                    if (MAZE_MAP[r][c] === 2) {
+                        camera.position.set(worldX, PLAYER_HEIGHT, worldZ);
+                        cameraYaw = Math.PI; // Mirando hacia el pasillo abierto
+                        cameraPitch = 0;
+                    } else if (MAZE_MAP[r][c] === 3) {
+                        minotaur.pos.set(worldX, 0, worldZ);
+                        minotaur.mesh.position.copy(minotaur.pos);
+                        minotaur.state = 'PATROL';
+                        minotaur.currentWaypoint = 0;
+                    }
+                }
+            }
+        }
+
+        // ============================================================================
+        // 5. DETECCIÓN DE COLISIONES Y LÍNEA DE VISIÓN
+        // ============================================================================
+        function checkWallCollision(x, z, radius) {
+            for (let i = 0; i < wallBoxes.length; i++) {
+                const b = wallBoxes[i];
+                const closestX = Math.max(b.minX, Math.min(x, b.maxX));
+                const closestZ = Math.max(b.minZ, Math.min(z, b.maxZ));
+                const dx = x - closestX;
+                const dz = z - closestZ;
+                if ((dx * dx + dz * dz) < (radius * radius)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // Comprueba si hay una pared bloqueando la línea de visión entre dos puntos
+        function hasLineOfSight(posA, posB) {
+            const dir = new THREE.Vector3().subVectors(posB, posA);
+            const dist = dir.length();
+            dir.normalize();
+
+            const steps = Math.ceil(dist / 0.8);
+            for (let i = 1; i < steps; i++) {
+                const checkPt = new THREE.Vector3().copy(posA).addScaledVector(dir, i * 0.8);
+                if (checkWallCollision(checkPt.x, checkPt.z, 0.25)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        // ============================================================================
+        // 6. LÓGICA DEL MINOTAURO (IA DE PATRULLA Y PERSECUCIÓN)
+        // ============================================================================
+        function updateMinotaur(delta, elapsedTime) {
+            if (!minotaur.mesh || gameState !== 'PLAYING') return;
+
+            const playerFlatPos = new THREE.Vector3(camera.position.x, 0, camera.position.z);
+            const distToPlayer = minotaur.pos.distanceTo(playerFlatPos);
+
+            // Detección: si está muy cerca (o a media distancia con línea de visión directa)
+            const canSeePlayer = distToPlayer < 17 && hasLineOfSight(minotaur.pos, playerFlatPos);
+            const hearsPlayer = distToPlayer < 8.5;
+
+            const dangerVignette = document.getElementById('danger-vignette');
+            const alertBanner = document.getElementById('minotaur-alert');
+
+            if (canSeePlayer || hearsPlayer) {
+                if (minotaur.state !== 'CHASE') {
+                    minotaur.state = 'CHASE';
+                    if (elapsedTime - minotaur.lastRoarTime > 4) {
+                        playMinotaurRoar();
+                        minotaur.lastRoarTime = elapsedTime;
+                    }
+                }
+            } else if (distToPlayer > 22) {
+                minotaur.state = 'PATROL';
+            }
+
+            // Efectos visuales y sonoros de tensión según distancia
+            if (distToPlayer < 18) {
+                const dangerLevel = Math.max(0, Math.min(1, (18 - distToPlayer) / 14));
+                dangerVignette.style.opacity = dangerLevel.toFixed(2);
+                alertBanner.classList.add('visible');
+
+                // Latidos del corazón acelerados según cercanía
+                const beatInterval = Math.max(0.38, 1.1 - dangerLevel * 0.7);
+                if (elapsedTime - lastHeartbeatTime > beatInterval) {
+                    playHeartbeat(dangerLevel);
+                    lastHeartbeatTime = elapsedTime;
+                }
+            } else {
+                dangerVignette.style.opacity = '0';
+                alertBanner.classList.remove('visible');
+            }
+
+            // Calcular dirección objetivo
+            let targetPos;
+            let currentSpeed;
+
+            if (minotaur.state === 'CHASE') {
+                targetPos = playerFlatPos;
+                currentSpeed = minotaur.speedChase;
+            } else {
+                if (minotaur.waypoints.length > 0) {
+                    targetPos = minotaur.waypoints[minotaur.currentWaypoint];
+                    if (minotaur.pos.distanceTo(targetPos) < 1.2) {
+                        minotaur.currentWaypoint = (minotaur.currentWaypoint + 1) % minotaur.waypoints.length;
+                        targetPos = minotaur.waypoints[minotaur.currentWaypoint];
+                    }
+                } else {
+                    targetPos = playerFlatPos;
+                }
+                currentSpeed = minotaur.speedPatrol;
+            }
+
+            // Movimiento con deslizamiento suave en paredes
+            const moveDir = new THREE.Vector3().subVectors(targetPos, minotaur.pos);
+            moveDir.y = 0;
+            if (moveDir.lengthSq() > 0.01) {
+                moveDir.normalize();
+
+                // Rotar suavemente el modelo 3D del Minotauro hacia donde camina
+                const targetAngle = Math.atan2(moveDir.x, moveDir.z);
+                minotaur.mesh.rotation.y = targetAngle;
+
+                const stepX = moveDir.x * currentSpeed * delta;
+                const stepZ = moveDir.z * currentSpeed * delta;
+                const minoRadius = 0.85;
+
+                let moved = false;
+                if (!checkWallCollision(minotaur.pos.x + stepX, minotaur.pos.z, minoRadius)) {
+                    minotaur.pos.x += stepX;
+                    moved = true;
+                }
+                if (!checkWallCollision(minotaur.pos.x, minotaur.pos.z + stepZ, minoRadius)) {
+                    minotaur.pos.z += stepZ;
+                    moved = true;
+                }
+
+                // Si se atasca patrullando en una esquina, cambia de waypoint
+                if (!moved && minotaur.state === 'PATROL' && minotaur.waypoints.length > 0) {
+                    minotaur.currentWaypoint = Math.floor(Math.random() * minotaur.waypoints.length);
+                }
+
+                // Animación procedural de caminar / embestir
+                minotaur.walkCycle += delta * currentSpeed * 2.8;
+                const swing = Math.sin(minotaur.walkCycle) * 0.55;
+                minotaur.leftLeg.rotation.x = swing;
+                minotaur.rightLeg.rotation.x = -swing;
+                minotaur.leftArm.rotation.x = -0.3 - swing * 0.6;
+                minotaur.rightArm.rotation.x = swing * 0.5;
+                minotaur.mesh.position.y = Math.abs(Math.cos(minotaur.walkCycle)) * 0.14;
+
+                // Sonido de pisadas pesadas
+                if (elapsedTime - minotaur.lastStepTime > (minotaur.state === 'CHASE' ? 0.36 : 0.58)) {
+                    playHeavyStep(distToPlayer);
+                    minotaur.lastStepTime = elapsedTime;
+                }
+            }
+
+            minotaur.mesh.position.x = minotaur.pos.x;
+            minotaur.mesh.position.z = minotaur.pos.z;
+
+            // Comprobar si el Minotauro atrapa al jugador -> GAME OVER
+            if (distToPlayer < 1.55) {
+                triggerGameOver();
+            }
+        }
+
+        // ============================================================================
+        // 7. CONTROL DE CÁMARA 360º (RATÓN Y GIROSCOPIO) Y MOVIMIENTO DEL JUGADOR
+        // ============================================================================
+        function updatePlayerMovement(delta) {
+            if (gameState !== 'PLAYING') return;
+
+            // Actualizar orientación 360º
+            if (gyroEnabled) {
+                applyGyroscopeOrientation();
+            } else {
+                camera.rotation.order = 'YXZ';
+                camera.rotation.y = cameraYaw;
+                camera.rotation.x = cameraPitch;
+            }
+
+            // Calcular vector de avance y lateralidad basado en hacia dónde mira la cámara
+            const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+            forward.y = 0;
+            forward.normalize();
+
+            const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+            right.y = 0;
+            right.normalize();
+
+            let moveForward = 0;
+            let moveRight = 0;
+
+            if (keys.ArrowUp || keys.KeyW) moveForward += 1;
+            if (keys.ArrowDown || keys.KeyS) moveForward -= 1;
+            if (keys.ArrowRight || keys.KeyD) moveRight += 1;
+            if (keys.ArrowLeft || keys.KeyA) moveRight -= 1;
+
+            // Sumar entrada del joystick virtual táctil
+            moveForward -= joystickVector.y;
+            moveRight += joystickVector.x;
+
+            const moveVec = new THREE.Vector3();
+            moveVec.addScaledVector(forward, moveForward);
+            moveVec.addScaledVector(right, moveRight);
+
+            if (moveVec.lengthSq() > 0.001) {
+                if (moveVec.length() > 1) moveVec.normalize();
+                const speed = 4.6;
+                const dx = moveVec.x * speed * delta;
+                const dz = moveVec.z * speed * delta;
+
+                if (!checkWallCollision(camera.position.x + dx, camera.position.z, PLAYER_RADIUS)) {
+                    camera.position.x += dx;
+                }
+                if (!checkWallCollision(camera.position.x, camera.position.z + dz, PLAYER_RADIUS)) {
+                    camera.position.z += dz;
+                }
+
+                // Ligero balanceo natural al caminar
+                camera.position.y = PLAYER_HEIGHT + Math.sin(clock.getElapsedTime() * 10) * 0.045;
+            } else {
+                camera.position.y = PLAYER_HEIGHT;
+            }
+
+            // Comprobar si el jugador llega al portal de salida
+            if (exitPortal) {
+                const playerPos = new THREE.Vector3(camera.position.x, 0, camera.position.z);
+                if (playerPos.distanceTo(exitPortal.pos) < 1.8) {
+                    triggerVictory();
+                }
+            }
+        }
+
+        // Cálculo de rotación 360º mediante giroscopio del móvil
+        function applyGyroscopeOrientation() {
+            const alpha = THREE.MathUtils.degToRad(deviceOrientationData.alpha || 0);
+            const beta = THREE.MathUtils.degToRad(deviceOrientationData.beta || 0);
+            const gamma = THREE.MathUtils.degToRad(deviceOrientationData.gamma || 0);
+            const orient = window.screen.orientation ? THREE.MathUtils.degToRad(window.screen.orientation.angle) : 0;
+
+            const zee = new THREE.Vector3(0, 0, 1);
+            const euler = new THREE.Euler();
+            const q0 = new THREE.Quaternion();
+            const q1 = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5));
+
+            euler.set(beta, alpha, -gamma, 'YXZ');
+            camera.quaternion.setFromEuler(euler);
+            camera.quaternion.multiply(q1);
+            camera.quaternion.multiply(q0.setFromAxisAngle(zee, -orient));
+        }
+
+        // ============================================================================
+        // 8. INTERACCIÓN 360º (RAYCASTING DESDE LA RETÍCULA CENTRAL)
+        // ============================================================================
+        const raycaster = new THREE.Raycaster();
+        const centerScreen = new THREE.Vector2(0, 0);
+
+        function checkInteractions(elapsedTime) {
+            if (gameState !== 'PLAYING') return;
+
+            // Animar reliquias flotantes
+            interactiveItems.forEach((item, idx) => {
+                item.relicMesh.rotation.y = elapsedTime * 1.4 + idx;
+                item.relicMesh.position.y = 1.85 + Math.sin(elapsedTime * 2.5 + idx) * 0.08;
+            });
+
+            // Lanzar rayo desde el centro de la cámara 360º
+            raycaster.setFromCamera(centerScreen, camera);
+            raycaster.far = 4.6; // Distancia máxima de interacción
+
+            const hitboxes = interactiveItems.map(i => i.hitbox);
+            const intersects = raycaster.intersectObjects(hitboxes, false);
+
+            const crosshair = document.getElementById('crosshair');
+            const prompt = document.getElementById('interact-prompt');
+            const mobileBtn = document.getElementById('mobile-action-btn');
+
+            if (intersects.length > 0) {
+                const hit = intersects[0].object;
+                activeTargetItem = hit.userData.loreData;
+                crosshair.classList.add('target-locked');
+                prompt.textContent = `Examinar: ${activeTargetItem.title}`;
+                prompt.classList.add('visible');
+                mobileBtn.classList.add('highlighted');
+            } else {
+                activeTargetItem = null;
+                crosshair.classList.remove('target-locked');
+                prompt.classList.remove('visible');
+                mobileBtn.classList.remove('highlighted');
+            }
+        }
+
+        function openLoreModal(loreData) {
+            if (!loreData) return;
+            gameState = 'LORE';
+
+            // Liberar Pointer Lock en PC para que el usuario pueda hacer clic en el botón del cartel
+            if (document.pointerLockElement) {
+                document.exitPointerLock();
+            }
+
+            playRelicChime();
+            discoveredRelics.add(loreData.id);
+            updateHUDCounters();
+
+            document.getElementById('lore-tag').textContent = loreData.tag;
+            document.getElementById('lore-title').textContent = loreData.title;
+            document.getElementById('lore-quote').textContent = loreData.quote;
+            document.getElementById('lore-description').textContent = loreData.description;
+            document.getElementById('lore-modal').classList.remove('hidden');
+        }
+
+        function updateHUDCounters() {
+            document.getElementById('relic-counter').textContent = `${discoveredRelics.size} / ${LORE_POINTS.length}`;
+            const exitStatus = document.getElementById('exit-status-text');
+            if (discoveredRelics.size === LORE_POINTS.length) {
+                exitStatus.textContent = '¡Todas las reliquias halladas!';
+                exitStatus.style.color = '#f3e5ab';
+            } else {
+                exitStatus.textContent = 'Halla el portal dorado';
+            }
+        }
+
+        // ============================================================================
+        // 9. ESTADOS DEL JUEGO: GAME OVER, VICTORIA Y REINICIO
+        // ============================================================================
+        function triggerGameOver() {
+            gameState = 'GAMEOVER';
+            playMinotaurRoar();
+
+            if (document.pointerLockElement) {
+                document.exitPointerLock();
+            }
+
+            document.getElementById('minotaur-alert').classList.remove('visible');
+            document.getElementById('danger-vignette').style.opacity = '0.85';
+            document.getElementById('gameover-stats').textContent =
+                `Reliquias descubiertas antes de caer: ${discoveredRelics.size} de ${LORE_POINTS.length}`;
+            document.getElementById('gameover-screen').classList.remove('hidden');
+        }
+
+        function triggerVictory() {
+            gameState = 'VICTORY';
+            playRelicChime();
+
+            if (document.pointerLockElement) {
+                document.exitPointerLock();
+            }
+
+            document.getElementById('minotaur-alert').classList.remove('visible');
+            document.getElementById('danger-vignette').style.opacity = '0';
+            document.getElementById('victory-stats').textContent =
+                `Reliquias mitológicas descubiertas: ${discoveredRelics.size} de ${LORE_POINTS.length}`;
+            document.getElementById('victory-screen').classList.remove('hidden');
+        }
+
+        function restartGameFromScratch() {
+            // Ocultar pantallas finales
+            document.getElementById('gameover-screen').classList.add('hidden');
+            document.getElementById('victory-screen').classList.add('hidden');
+            document.getElementById('lore-modal').classList.add('hidden');
+            document.getElementById('danger-vignette').style.opacity = '0';
+            document.getElementById('minotaur-alert').classList.remove('visible');
+
+            // Reiniciar progreso y posiciones
+            discoveredRelics.clear();
+            updateHUDCounters();
+            resetEntitiesPositions();
+
+            gameState = 'PLAYING';
+            requestPointerLockSafe();
+        }
+
+        // ============================================================================
+        // 10. EVENTOS DE ENTRADA (PC Y MÓVIL)
+        // ============================================================================
+        function requestPointerLockSafe() {
+            // Solicitar bloqueo de puntero en escritorio si no es pantalla táctil
+            if (!('ontouchstart' in window) && renderer && renderer.domElement.requestPointerLock) {
+                try {
+                    renderer.domElement.requestPointerLock();
+                } catch (e) {
+                    // Respaldo mediante arrastre del ratón si el navegador restringe Pointer Lock
+                }
+            }
+        }
+
+        function setupInputListeners() {
+            // Teclado (Flechas y WASD)
+            window.addEventListener('keydown', (e) => {
+                if (e.code in keys) {
+                    keys[e.code] = true;
+                }
+                if ((e.code === 'KeyE' || e.code === 'Space') && gameState === 'PLAYING' && activeTargetItem) {
+                    openLoreModal(activeTargetItem);
+                }
+            });
+
+            window.addEventListener('keyup', (e) => {
+                if (e.code in keys) {
+                    keys[e.code] = false;
+                }
+            });
+
+            // Ratón en PC (Pointer Lock + Respaldo arrastrando)
+            const domElem = renderer.domElement;
+
+            domElem.addEventListener('mousedown', (e) => {
+                if (gameState !== 'PLAYING') return;
+                if (activeTargetItem) {
+                    openLoreModal(activeTargetItem);
+                    return;
+                }
+                isDraggingMouse = true;
+                prevPointerPos = { x: e.clientX, y: e.clientY };
+                requestPointerLockSafe();
+            });
+
+            window.addEventListener('mouseup', () => {
+                isDraggingMouse = false;
+            });
+
+            window.addEventListener('mousemove', (e) => {
+                if (gameState !== 'PLAYING' || gyroEnabled) return;
+
+                if (document.pointerLockElement === domElem) {
+                    cameraYaw -= e.movementX * 0.0024;
+                    cameraPitch -= e.movementY * 0.0024;
+                    cameraPitch = Math.max(-Math.PI / 2.2, Math.min(Math.PI / 2.2, cameraPitch));
+                } else if (isDraggingMouse) {
+                    const dx = e.clientX - prevPointerPos.x;
+                    const dy = e.clientY - prevPointerPos.y;
+                    prevPointerPos = { x: e.clientX, y: e.clientY };
+
+                    cameraYaw -= dx * 0.0045;
+                    cameraPitch -= dy * 0.0045;
+                    cameraPitch = Math.max(-Math.PI / 2.2, Math.min(Math.PI / 2.2, cameraPitch));
+                }
+            });
+
+            // Deslizar el dedo en pantalla móvil para girar 360º (respaldo si no hay giroscopio)
+            let touchLookId = null;
+            let prevTouchLook = { x: 0, y: 0 };
+
+            domElem.addEventListener('touchstart', (e) => {
+                if (gameState !== 'PLAYING') return;
+                for (let i = 0; i < e.changedTouches.length; i++) {
+                    const t = e.changedTouches[i];
+                    if (touchLookId === null) {
+                        touchLookId = t.identifier;
+                        prevTouchLook = { x: t.clientX, y: t.clientY };
+                    }
+                }
+            }, { passive: false });
+
+            domElem.addEventListener('touchmove', (e) => {
+                if (gameState !== 'PLAYING') return;
+                for (let i = 0; i < e.changedTouches.length; i++) {
+                    const t = e.changedTouches[i];
+                    if (t.identifier === touchLookId && !gyroEnabled) {
+                        const dx = t.clientX - prevTouchLook.x;
+                        const dy = t.clientY - prevTouchLook.y;
+                        prevTouchLook = { x: t.clientX, y: t.clientY };
+
+                        cameraYaw -= dx * 0.0055;
+                        cameraPitch -= dy * 0.0055;
+                        cameraPitch = Math.max(-Math.PI / 2.2, Math.min(Math.PI / 2.2, cameraPitch));
+                    }
+                }
+            }, { passive: false });
+
+            domElem.addEventListener('touchend', (e) => {
+                for (let i = 0; i < e.changedTouches.length; i++) {
+                    if (e.changedTouches[i].identifier === touchLookId) {
+                        touchLookId = null;
+                    }
+                }
+            });
+
+            // Joystick virtual táctil (Esquina inferior izquierda)
+            const joyZone = document.getElementById('joystick-zone');
+            const joyStick = document.getElementById('joystick-stick');
+            let joyTouchId = null;
+            const maxJoyRadius = 38;
+
+            joyZone.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                const t = e.changedTouches[0];
+                joyTouchId = t.identifier;
+                updateJoystick(t.clientX, t.clientY);
+            }, { passive: false });
+
+            joyZone.addEventListener('touchmove', (e) => {
+                e.preventDefault();
+                for (let i = 0; i < e.changedTouches.length; i++) {
+                    if (e.changedTouches[i].identifier === joyTouchId) {
+                        updateJoystick(e.changedTouches[i].clientX, e.changedTouches[i].clientY);
+                    }
+                }
+            }, { passive: false });
+
+            const resetJoystick = (e) => {
+                for (let i = 0; i < e.changedTouches.length; i++) {
+                    if (e.changedTouches[i].identifier === joyTouchId) {
+                        joyTouchId = null;
+                        joystickVector = { x: 0, y: 0 };
+                        joyStick.style.transform = `translate(0px, 0px)`;
+                    }
+                }
+            };
+            joyZone.addEventListener('touchend', resetJoystick);
+            joyZone.addEventListener('touchcancel', resetJoystick);
+
+            function updateJoystick(clientX, clientY) {
+                const rect = joyZone.getBoundingClientRect();
+                const centerX = rect.left + rect.width / 2;
+                const centerY = rect.top + rect.height / 2;
+                let dx = clientX - centerX;
+                let dy = clientY - centerY;
+                const dist = Math.hypot(dx, dy);
+
+                if (dist > maxJoyRadius) {
+                    dx = (dx / dist) * maxJoyRadius;
+                    dy = (dy / dist) * maxJoyRadius;
+                }
+
+                joyStick.style.transform = `translate(${dx}px, ${dy}px)`;
+                joystickVector.x = dx / maxJoyRadius;
+                joystickVector.y = dy / maxJoyRadius;
+            }
+
+            // Botón de acción táctil (LEER)
+            const mobileActionBtn = document.getElementById('mobile-action-btn');
+            mobileActionBtn.addEventListener('click', () => {
+                if (gameState === 'PLAYING' && activeTargetItem) {
+                    openLoreModal(activeTargetItem);
+                }
+            });
+
+            // Giroscopio (DeviceOrientation API para 360º en móviles)
+            window.addEventListener('deviceorientation', (event) => {
+                if (event.alpha !== null) {
+                    gyroAvailable = true;
+                    deviceOrientationData.alpha = event.alpha;
+                    deviceOrientationData.beta = event.beta;
+                    deviceOrientationData.gamma = event.gamma;
+                }
+            });
+
+            const gyroBtn = document.getElementById('gyro-btn');
+            gyroBtn.addEventListener('click', async () => {
+                // iOS 13+ requiere solicitud explícita mediante gesto del usuario
+                if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+                    try {
+                        const permission = await DeviceOrientationEvent.requestPermission();
+                        if (permission === 'granted') {
+                            toggleGyroscope();
+                        }
+                    } catch (err) {
+                        console.warn('Permiso de giroscopio no concedido:', err);
+                    }
+                } else {
+                    toggleGyroscope();
+                }
+            });
+
+            function toggleGyroscope() {
+                gyroEnabled = !gyroEnabled;
+                const btnText = document.getElementById('gyro-btn-text');
+                if (gyroEnabled) {
+                    gyroBtn.classList.add('active-gyro');
+                    btnText.textContent = 'Giroscopio: ON';
+                } else {
+                    gyroBtn.classList.remove('active-gyro');
+                    btnText.textContent = 'Giroscopio: OFF';
+                }
+            }
+
+            // Botón de sonido
+            document.getElementById('sound-btn').addEventListener('click', () => {
+                initAudio();
+                isMuted = !isMuted;
+                document.getElementById('sound-icon').textContent = isMuted ? '🔇' : '🔊';
+                if (ambientGain && audioCtx) {
+                    ambientGain.gain.setTargetAtTime(isMuted ? 0 : 0.16, audioCtx.currentTime, 0.1);
+                }
+            });
+
+            // Botones de interfaz (Inicio, Cerrar Cartel, Reiniciar)
+            document.getElementById('start-btn').addEventListener('click', () => {
+                initAudio();
+                // Activar giroscopio automáticamente en dispositivos móviles si está disponible sin permiso extra
+                if ('ontouchstart' in window && typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission !== 'function') {
+                    gyroEnabled = true;
+                    gyroBtn.classList.add('active-gyro');
+                    document.getElementById('gyro-btn-text').textContent = 'Giroscopio: ON';
+                }
+                document.getElementById('start-screen').classList.add('hidden');
+                gameState = 'PLAYING';
+                requestPointerLockSafe();
+            });
+
+            document.getElementById('close-lore-btn').addEventListener('click', () => {
+                document.getElementById('lore-modal').classList.add('hidden');
+                gameState = 'PLAYING';
+                requestPointerLockSafe();
+            });
+
+            document.getElementById('restart-gameover-btn').addEventListener('click', restartGameFromScratch);
+            document.getElementById('restart-victory-btn').addEventListener('click', restartGameFromScratch);
+
+            // Adaptación al redimensionar pantalla
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+        }
+
+        // ============================================================================
+        // 11. INICIALIZACIÓN Y BUCLE PRINCIPAL DE RENDERIZADO
+        // ============================================================================
+        function initScene() {
+            const container = document.getElementById('canvas-container');
+
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x090706);
+            // Niebla densa para atmósfera claustrofóbica y misterio
+            scene.fog = new THREE.FogExp2(0x0c0907, 0.058);
+
+            camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 65);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            container.appendChild(renderer.domElement);
+
+            // Iluminación ambiental tenue + luz cálida personal del jugador (farol tenue)
+            const ambientLight = new THREE.AmbientLight(0x3a3228, 0.65);
+            scene.add(ambientLight);
+
+            const playerLantern = new THREE.PointLight(0xffb86c, 0.85, 11);
+            camera.add(playerLantern);
+            scene.add(camera);
+
+            // Construir el mundo 3D
+            buildLabyrinth();
+            setupInputListeners();
+
+            // Ocultar ayuda de PC en dispositivos puramente táctiles
+            if ('ontouchstart' in window && window.innerWidth < 768) {
+                document.getElementById('desktop-hint').style.display = 'none';
+            }
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const delta = Math.min(clock.getDelta(), 0.1);
+            const elapsedTime = clock.getElapsedTime();
+
+            // Parpadeo realista de las antorchas en las paredes
+            for (let i = 0; i < torches.length; i++) {
+                const t = torches[i];
+                const flicker = Math.sin(elapsedTime * 11 + t.phase) * 0.18 + Math.cos(elapsedTime * 19 + t.phase) * 0.1;
+                t.light.intensity = t.baseIntensity + flicker;
+                t.flame.scale.set(
+                    1 + flicker * 0.3,
+                    1 + flicker * 0.6,
+                    1 + flicker * 0.3
+                );
+            }
+
+            if (gameState === 'PLAYING') {
+                updatePlayerMovement(delta);
+                updateMinotaur(delta, elapsedTime);
+                checkInteractions(elapsedTime);
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        window.onload = function () {
+            initScene();
+            animate();
+        };
+    </script>
+</body>
+</html>
